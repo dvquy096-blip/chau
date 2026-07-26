@@ -1,123 +1,91 @@
 -- Dịch vụ hệ thống của Roblox
-local TweenService = game:GetService("TweenService")
-local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
 
--- Cấu hình giả lập (Bạn cần tạo các Folder này trong Workspace để code hoạt động)
-local MonstersFolder = Workspace:FindFirstChild("Monsters") or Instance.new("Folder", Workspace)
-MonstersFolder.Name = "Monsters"
+-- Khởi tạo Giao diện (GUI)
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "CustomLoaderGUI"
+-- Tự động chèn vào PlayerGui của người chơi
+screenGui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-local FruitsFolder = Workspace:FindFirstChild("Fruits") or Instance.new("Folder", Workspace)
-FruitsFolder.Name = "Fruits"
+-- Tạo Khung nền (Frame) cho Menu
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 200, 0, 100)
+mainFrame.Position = UDim2.new(0.5, -100, 0.4, -50) -- Căn chính giữa màn hình
+mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true -- Cho phép người chơi di chuột để kéo thả Menu
+mainFrame.Parent = screenGui
 
----------------------------------------------------------
--- 1. CHỨC NĂNG ESP: LÀM NỔI BẬT VẬT THỂ (XUYÊN TƯỜNG)
----------------------------------------------------------
-local function ApplyESP(object, color)
-	if not object:FindFirstChild("ESPHighlight") then
-		local highlight = Instance.new("Highlight")
-		highlight.Name = "ESPHighlight"
-		highlight.FillColor = color
-		highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
-		highlight.FillTransparency = 0.5
-		highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop -- Nhìn xuyên vật cản
-		highlight.Parent = object
+-- Bo góc cho Khung nền
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0, 8)
+frameCorner.Parent = mainFrame
+
+-- Tạo Tiêu đề Menu (TextLabel)
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Name = "TitleLabel"
+titleLabel.Size = UDim2.new(1, 0, 0, 30)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "HỆ THỐNG MENU"
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.TextSize = 14
+titleLabel.Font = Enum.Font.SourceSansBold
+titleLabel.Parent = mainFrame
+
+-- Tạo Nút bấm kích hoạt (TextButton)
+local actionButton = Instance.new("TextButton")
+actionButton.Name = "ActionButton"
+actionButton.Size = UDim2.new(0, 160, 0, 40)
+actionButton.Position = UDim2.new(0.5, -80, 0.5, -10)
+actionButton.BackgroundColor3 = Color3.fromRGB(0, 170, 255) -- Màu xanh dương
+actionButton.BorderSizePixel = 0
+actionButton.Text = "KÍCH HOẠT SCRIPT"
+actionButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+actionButton.TextSize = 14
+actionButton.Font = Enum.Font.SourceSansBold
+actionButton.Parent = mainFrame
+
+-- Bo góc cho Nút bấm
+local buttonCorner = Instance.new("UICorner")
+buttonCorner.CornerRadius = UDim.new(0, 6)
+buttonCorner.Parent = actionButton
+
+-- Trạng thái kiểm soát để tránh người chơi bấm liên tục (Spam)
+local isLoaded = false
+
+-- Xử lý sự kiện khi click vào nút bấm
+actionButton.MouseButton1Click:Connect(function()
+	if isLoaded then 
+		actionButton.Text = "ĐÃ KÍCH HOẠT TRƯỚC ĐÓ!"
+		task.wait(1.5)
+		actionButton.Text = "KÍCH HOẠT SCRIPT"
+		return 
 	end
-end
-
--- Tự động bật ESP khi có Trái cây hoặc Quái vật mới xuất hiện trong Folder
-MonstersFolder.ChildAdded:Connect(function(monster)
-	ApplyESP(monster, Color3.fromRGB(255, 0, 0)) -- Màu đỏ cho quái vật
-end)
-
-FruitsFolder.ChildAdded:Connect(function(fruit)
-	ApplyESP(fruit, Color3.fromRGB(0, 255, 0)) -- Màu xanh lá cho trái cây
-end)
-
-
----------------------------------------------------------
--- 2. CHỨC NĂNG TÌM ĐỐI TƯỢNG GẦN NHẤT (LOGIC FARM/PICKUP)
----------------------------------------------------------
-local function GetClosestTarget(character, folder)
-	local rootPart = character:FindFirstChild("HumanoidRootPart")
-	if not rootPart then return nil end
-
-	local closestTarget = nil
-	local maxDistance = math.huge -- Khởi tạo khoảng cách vô hạn
-
-	for _, target in ipairs(folder:GetChildren()) do
-		local targetRoot = target:FindFirstChild("HumanoidRootPart") or target:IsA("BasePart") and target
-		if targetRoot then
-			local distance = (rootPart.Position - targetRoot.Position).Magnitude
-			if distance < maxDistance then
-				maxDistance = distance
-				closestTarget = targetRoot
-			end
-		end
-	end
-	return closestTarget
-end
-
-
----------------------------------------------------------
--- 3. CHỨC NĂNG DI CHUYỂN MƯỢT MÀ (TWEEN MOVEMENT)
----------------------------------------------------------
-local function TeleportToTarget(character, targetPart, speed)
-	local rootPart = character:FindFirstChild("HumanoidRootPart")
-	if not rootPart or not targetPart then return end
-
-	local distance = (rootPart.Position - targetPart.Position).Magnitude
-	local duration = distance / speed -- Tính thời gian di chuyển dựa trên tốc độ mong muốn
-
-	local tweenInfo = TweenInfo.new(
-		duration,
-		Enum.EasingStyle.Linear, -- Di chuyển đều
-		Enum.EasingDirection.Out
-	)
-
-	-- Chỉ thay đổi tọa độ CFrame để đưa nhân vật tới đích
-	local tween = TweenService:Create(rootPart, tweenInfo, {CFrame = targetPart.CFrame})
-	tween:Play()
-	tween.Completed:Wait() -- Chờ cho đến khi nhân vật di chuyển tới nơi hoàn tất
-end
-
-
----------------------------------------------------------
--- 4. VÒNG LẶP ĐIỀU KHIỂN CHÍNH (VẬN HÀNH THỬ NGHIỆM)
----------------------------------------------------------
--- Hàm này sẽ chạy liên tục để quét tìm trái cây trước, sau đó tới quái vật
-local function StartAutomation(player)
-	local character = player.Character or player.CharacterAdded:Wait()
 	
-	while task.wait(1) do
-		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		if not humanoid or humanoid.Health <= 0 then break end
+	actionButton.Text = "ĐANG TẢI..."
+	actionButton.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
 
-		-- Ưu tiên 1: Kiểm tra xem có Trái cây trong Folder không để đi nhặt
-		local closestFruit = GetClosestTarget(character, FruitsFolder)
-		if closestFruit then
-			print("Phát hiện vật phẩm! Đang di chuyển đến nhặt...")
-			TeleportToTarget(character, closestFruit, 50) -- Tốc độ 50 studs/s
-			task.wait(0.5)
-			
-		else
-			-- Ưu tiên 2: Nếu không có trái cây, tìm quái vật gần nhất để "farm"
-			local closestMonster = GetClosestTarget(character, MonstersFolder)
-			if closestMonster then
-				print("Đang tiếp cận mục tiêu farm: " .. closestMonster.Parent.Name)
-				TeleportToTarget(character, closestMonster, 40)
-				
-				-- Tại đây bạn có thể thêm logic kích hoạt công cụ (Tool/Weapon) để tấn công
-				task.wait(2) -- Giả lập thời gian xử lý quái vật
-			end
-		end
-	end
-end
-
--- Kích hoạt thử nghiệm khi có người chơi tham gia vào Server game của bạn
-Players.PlayerAdded:Connect(function(player)
-	player.CharacterAdded:Connect(function(character)
-		task.wait(3) -- Chờ nhân vật tải xong hoàn toàn
-		StartAutomation(player)
+	-- Sử dụng pcall (Protected Call) để thực thi an toàn, không làm crash toàn bộ GUI nếu link lỗi
+	local success, errorMessage = pcall(function()
+		loadstring(game:HttpGet("https://githubusercontent.com"))()
 	end)
+
+	if success then
+		isLoaded = true
+		actionButton.Text = "TẢI THÀNH CÔNG!"
+		actionButton.BackgroundColor3 = Color3.fromRGB(46, 204, 113) -- Đổi sang màu xanh lá
+	else
+		isLoaded = false
+		actionButton.Text = "LỖI TẢI SCRIPT!"
+		actionButton.BackgroundColor3 = Color3.fromRGB(231, 76, 60) -- Đổi sang màu đỏ
+		warn("Lỗi thực thi mã nguồn: ", errorMessage)
+		
+		-- Khôi phục lại nút sau 2 giây để người dùng thử lại
+		task.wait(2)
+		actionButton.Text = "KÍCH HOẠT SCRIPT"
+		actionButton.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+	end
 end)
